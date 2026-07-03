@@ -1,0 +1,17 @@
+services:
+  project-monitor:
+    build: .
+    container_name: project-monitor
+    restart: unless-stopped
+    ports:
+      - "8077:8077"
+    volumes:
+      # Named volume, not a bind mount — Portainer manages the host-side
+      # storage location so this compose file doesn't need to hardcode a
+      # /volume2/docker/... path. This is the one thing that must persist:
+      # unlike PropMon (stateless cache, fine to lose on redeploy),
+      # Project Monitor's whole job is the data in this file.
+      - project_monitor_data:/app/data
+
+volumes:
+  project_monitor_data:

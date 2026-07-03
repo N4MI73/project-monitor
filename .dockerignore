@@ -1,0 +1,7 @@
+data/*.db
+data/*.db-journal
+__pycache__/
+*.pyc
+.DS_Store
+.git/
+README.md
