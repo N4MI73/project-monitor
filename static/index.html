@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Project Monitor — N4MI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,400;9..144,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-left">
+    <h1>Project Monitor</h1>
+    <span class="version" id="version-tag"></span>
+  </div>
+  <nav class="view-tabs">
+    <button class="tab active" data-view="table">All Projects</button>
+    <button class="tab" data-view="next-actions">Next Actions</button>
+  </nav>
+  <div class="topbar-right">
+    <button class="btn-ghost" id="export-btn">Export Markdown</button>
+    <button class="btn-primary" id="new-project-btn">+ New Project</button>
+  </div>
+</header>
+
+<div class="filter-bar" id="filter-bar">
+  <button class="chip active" data-filter="all">All</button>
+  <button class="chip" data-filter="focus">Focus Now + High</button>
+  <button class="chip" data-filter="operational">Operational</button>
+  <button class="chip" data-filter="needs-attention">Needs Attention</button>
+</div>
+
+<main>
+  <!-- Table view -->
+  <section id="view-table" class="view active">
+    <table id="projects-table">
+      <thead>
+        <tr>
+          <th data-sort="name">Project</th>
+          <th data-sort="status">Status</th>
+          <th data-sort="priority">Priority</th>
+          <th data-sort="updated_at">Last Updated</th>
+          <th data-sort="next_action">Next Action</th>
+          <th data-sort="blockers">Blockers</th>
+          <th data-sort="primary_ai_tool">AI Tools</th>
+        </tr>
+      </thead>
+      <tbody id="projects-tbody">
+        <!-- rows injected by app.js -->
+      </tbody>
+    </table>
+    <p class="empty-state" id="table-empty" hidden>No projects match this filter.</p>
+  </section>
+
+  <!-- Next Actions view -->
+  <section id="view-next-actions" class="view">
+    <ul id="next-actions-list" class="next-actions-list"></ul>
+    <p class="empty-state" id="next-actions-empty" hidden>Nothing outstanding — every tracked project's Next Action is empty.</p>
+  </section>
+</main>
+
+<!-- Project Detail slide-over panel -->
+<div id="detail-overlay" class="detail-overlay" hidden>
+  <div class="detail-panel">
+    <button class="detail-close" id="detail-close">&times;</button>
+    <div id="detail-content"><!-- injected by app.js --></div>
+  </div>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
