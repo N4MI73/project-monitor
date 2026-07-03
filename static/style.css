@@ -285,6 +285,15 @@ td.editable[contenteditable="true"] {
   z-index: 100;
 }
 
+/* The HTML "hidden" attribute is normally enough to hide an element on
+   its own, but the unconditional "display: flex" above overrides that
+   default — without this rule, the panel renders open on every page
+   load regardless of the hidden attribute. This selector has higher
+   specificity than .detail-overlay alone, so it wins. */
+.detail-overlay[hidden] {
+  display: none;
+}
+
 .detail-panel {
   width: min(560px, 92vw);
   height: 100%;
