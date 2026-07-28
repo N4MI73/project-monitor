@@ -324,6 +324,10 @@ td.editable[contenteditable="true"] {
   padding-right: 30px;
 }
 
+.detail-export-row {
+  margin-top: 4px;
+}
+
 .detail-field {
   margin-top: 18px;
 }

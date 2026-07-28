@@ -272,6 +272,10 @@ function renderDetail(p) {
   content.innerHTML = `
     <h2 contenteditable="true" data-field="name">${escapeHtml(p.name)}</h2>
 
+    <div class="detail-export-row">
+      <button class="btn-ghost" id="detail-export-btn">Export This Project</button>
+    </div>
+
     <div class="detail-row">
       <div class="detail-field">
         <label>Status</label>
@@ -425,6 +429,8 @@ function wireDetailEvents(p) {
   });
 
   document.getElementById("delete-project-btn").addEventListener("click", () => deleteProject(p.id));
+
+  document.getElementById("detail-export-btn").addEventListener("click", () => exportProjectMarkdown(p));
 }
 
 // ---------------------------------------------------------------------
@@ -440,6 +446,24 @@ async function exportMarkdown() {
   const date = new Date().toISOString().slice(0, 10);
   a.href = url;
   a.download = `project-monitor-snapshot-${date}.md`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+async function exportProjectMarkdown(p) {
+  const res = await fetch(`/api/export/markdown/${p.id}`);
+  if (!res.ok) {
+    alert("Export failed — see console for detail.");
+    console.error(await res.text());
+    return;
+  }
+  const text = await res.text();
+  const blob = new Blob([text], { type: "text/markdown" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const date = new Date().toISOString().slice(0, 10);
+  a.href = url;
+  a.download = `project-monitor-${slug(p.name)}-${date}.md`;
   a.click();
   URL.revokeObjectURL(url);
 }
