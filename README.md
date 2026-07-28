@@ -16,7 +16,7 @@ Docker on the NAS, deployed via Portainer's Repository build method, GitHub-mirr
 | Backend | Python 3.12 / FastAPI |
 | Storage | SQLite (single file, `data/project_monitor.db`) |
 | Frontend | Vanilla HTML/CSS/JS — no build step |
-| Port | 8077 (PropMon is 8076; Personal Portal is 8074) |
+| Port | 8077 |
 
 `fastapi==0.111.0` / `starlette==0.37.2` are pinned in `requirements.txt` as a precaution —
 these are the exact versions that had to be pinned on Personal Portal after a newer Starlette
@@ -33,16 +33,16 @@ python -m uvicorn main:app --reload --port 8077
 
 Then open `http://127.0.0.1:8077`.
 
-The database and its three tables (`projects`, `project_relationships`, `knowledge_sources`) are
-created automatically on first startup. The real project inventory from planning is seeded
-automatically the first time the `projects` table is empty — safe to leave in place permanently,
-since it's a no-op on every run after the first.
+The database and its four tables (`projects`, `project_relationships`, `knowledge_sources`,
+`import_snapshots`) are created automatically on first startup. The real project inventory from
+planning is seeded automatically the first time the `projects` table is empty — safe to leave
+in place permanently, since it's a no-op on every run after the first.
 
 ---
 
 ## NAS Deployment (Portainer)
 
-Same update loop as PropMon — no local Docker install needed:
+Same update loop as the rest of the self-hosted stack — no local Docker install needed:
 
 1. Push this folder to a GitHub repo (or a folder within `streamdeck-hamradio` or a new repo —
    your call).
@@ -50,17 +50,15 @@ Same update loop as PropMon — no local Docker install needed:
 3. Deploy. Portainer builds the image from the `Dockerfile` and starts the container per
    `docker-compose.yml`.
 4. To ship an update: edit files via GitHub's web interface → commit → Portainer **"Pull and
-   redeploy"**. No local build step, same as PropMon's confirmed-working flow.
+   redeploy"**. No local build step required.
 
 **Health check:** `http://192.168.6.29:8077/healthz` → `{"status": "ok"}`, for Uptime Kuma /
 Portainer to distinguish "container down" from any future data-layer issue.
 
-**Persistence — the one thing that differs from PropMon:** PropMon is a stateless cache, so it
-has nothing to lose on a redeploy. Project Monitor's entire purpose is the data in
-`project_monitor.db`, so `docker-compose.yml` mounts a named Docker volume
-(`project_monitor_data`) at `/app/data`. Portainer manages where that volume actually lives on
-the NAS — you don't need to hardcode a `/volume2/docker/...` path, and the database survives
-image rebuilds and redeploys.
+**Persistence:** Project Monitor's entire purpose is the data in `project_monitor.db`, so
+`docker-compose.yml` mounts a named Docker volume (`project_monitor_data`) at `/app/data`.
+Portainer manages where that volume actually lives on the NAS — you don't need to hardcode a
+`/volume2/docker/...` path, and the database survives image rebuilds and redeploys.
 
 **Back it up:** add the `project_monitor_data` volume (or its underlying host path — check via
 `docker volume inspect project_monitor_data` from a Portainer console) to whatever NAS backup job
@@ -81,7 +79,13 @@ already covers the other Docker volumes.
 | `DELETE /api/projects/relationships/{id}` | Remove a relationship |
 | `POST /api/projects/{id}/knowledge-sources` | Add a knowledge source row |
 | `DELETE /api/projects/knowledge-sources/{id}` | Remove a knowledge source row |
-| `GET /api/export/markdown` | Generate a Markdown snapshot, suitable for saving into Joplin |
+| `GET /api/export/markdown` | Generate a whole-inventory Markdown snapshot, suitable for saving into Joplin |
+| `GET /api/export/markdown/{id}` | Same, scoped to a single project — powers the Detail panel's "Export This Project" |
+| `POST /api/projects/{id}/import/preview` | Parse a "Project Monitor Update" text block, diff it against the project's current values, check staleness. Writes nothing |
+| `POST /api/projects/{id}/import/confirm` | Re-parse the same text, snapshot the fields about to change, apply the update |
+| `POST /api/projects/{id}/import/undo` | Restore the most recent import snapshot for a project, then delete it (one level deep) |
+| `GET /api/projects/{id}/import/snapshot` | Whether an undo-able snapshot currently exists for a project — powers the Undo button's visibility |
+| `GET /api/last-updated` | Returns the hand-maintained `LAST_UPDATED` date shown in the header |
 | `GET /healthz` | Health check |
 
 No authentication — LAN-only, matching the rest of the self-hosted app inventory (OmniTools,
@@ -90,13 +94,58 @@ IT-Tools, etc.). No credentials of any kind are ever stored in this app; `joplin
 
 ---
 
-## Personal Portal integration (not yet wired up)
+## Personal Portal integration
 
-Planned as a Quick Launch header button on Personal Portal, opening `http://192.168.6.29:8077`
-in a new tab — same pattern as the existing Portainer/NAS buttons, not embedded like Bill Day
-(Personal Portal only runs on the admin computer; Project Monitor needs to be reachable from
-both computers). Add the button and icon to Personal Portal's own project when ready — no changes
-needed on this side.
+Live — Project Monitor is reachable from Personal Portal's header via a Quick Launch button,
+opening `http://192.168.6.29:8077` in a new tab. Same pattern as the existing Portainer/NAS
+buttons, not embedded like Bill Day (Personal Portal only runs on the admin computer; Project
+Monitor needs to be reachable from both computers). Built and maintained on Personal Portal's
+side — no changes needed here.
+
+---
+
+## Import Update
+
+Lets a contributing AI project (typically a Claude project working under its own
+`PROJECT_INSTRUCTIONS.md`) hand a status update back to Project Monitor, without reopening the
+two-sources-of-truth problem this app exists to prevent. Deliberately narrow:
+
+- **Update-only.** Never creates a project. Matched to the currently open project by exact,
+  case-insensitive name — a mismatched name is rejected outright rather than guessed at.
+- **Plain text, not JSON.** The input is the same human-readable "Project Monitor Update" block
+  a contributing project already produces on request (see `PROJECT_INSTRUCTIONS.md` pattern),
+  parsed leniently by `routers/import_update.py::parse_update_block()` — tolerant of minor
+  formatting drift (bullet markers, bold markers, extra whitespace), not a strict grammar.
+- **File or paste, same code path.** The frontend normalizes an uploaded `.md`/`.txt` file to
+  plain text client-side (`File.text()`) before it ever reaches the backend, so there's exactly
+  one server-side code path regardless of input method.
+- **Preview writes nothing.** `POST /import/preview` parses and diffs but never touches the
+  database. `POST /import/confirm` re-parses the *same* text rather than trusting a
+  client-reconstructed change list — the pasted/uploaded text is the single source of truth for
+  what an import contains, start to finish.
+- **Staleness check.** The update block carries an optional "Based on Project Monitor data as
+  of" timestamp — expected to be copied verbatim from a prior export's `Last Updated` line.
+  Preview compares it against the project's live `updated_at`; older or missing triggers a
+  warning (unknown provenance is treated cautiously, not assumed safe), shown in the preview
+  before confirming.
+- **One-level undo.** Confirm snapshots only the fields it's about to overwrite into
+  `import_snapshots` (not a full field set — just `changed_fields`), so Undo can't clobber a
+  field this import never touched, even if it's been hand-edited since. A new import replaces
+  the previous snapshot outright — only the most recent import can ever be undone.
+
+Dan's working habit: share a project's current Project Monitor export with it *before* asking
+for an update, so the resulting block's "Based on" line is always populated rather than
+defaulting to the cautious/unknown path.
+
+---
+
+## Archive
+
+`Archived` has always been a valid `status` value — setting it via the existing dropdown (table
+row or Detail panel) needs no dedicated UI. What's built on top is purely a filtering behavior:
+every filter chip except a dedicated "Archived" one excludes `Archived` projects, as does the
+Next Actions view regardless of which table filter is active. Frontend-only (`static/app.js`'s
+`applyFilter()` and `renderNextActions()`) — no schema or API change.
 
 ---
 
@@ -127,6 +176,12 @@ project_relationships
 knowledge_sources
 ├── project_id (FK → projects)
 └── source, type, purpose
+
+import_snapshots
+├── project_id (PK + FK → projects — one row per project; a new import replaces the old row)
+├── snapshot_time, changed_fields (comma-separated list of which fields the last import touched)
+└── prior_status, prior_priority, prior_next_action, prior_blockers, prior_notes
+    (only the columns named in changed_fields are meaningful for a given row)
 ```
 
 ---
