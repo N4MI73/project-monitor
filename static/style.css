@@ -325,7 +325,124 @@ td.editable[contenteditable="true"] {
 }
 
 .detail-export-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
   margin-top: 4px;
+  margin-bottom: 4px;
+}
+
+.import-panel {
+  margin-top: 14px;
+  padding: 14px;
+  background: var(--bg-panel-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.import-panel-label {
+  display: block;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-faint);
+  margin: 10px 0 4px;
+}
+.import-panel-label:first-child { margin-top: 0; }
+
+#import-file-input {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-dim);
+  width: 100%;
+}
+
+#import-paste-area {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  border-radius: var(--radius);
+  padding: 8px;
+  resize: vertical;
+}
+
+.import-panel-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.import-preview {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.import-warning {
+  background: rgba(217, 119, 87, 0.12);
+  border: 1px solid var(--focus-now);
+  color: var(--text);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  font-size: 12.5px;
+  margin: 0 0 12px;
+}
+
+.import-empty {
+  color: var(--text-faint);
+  font-style: italic;
+  margin: 0;
+}
+
+.import-diff-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.import-diff-row {
+  display: grid;
+  grid-template-columns: 110px 1fr 20px 1fr;
+  align-items: start;
+  gap: 8px;
+  font-size: 12.5px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+}
+
+.import-diff-field {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-faint);
+  padding-top: 2px;
+}
+
+.import-diff-old {
+  color: var(--text-dim);
+  text-decoration: line-through;
+  text-decoration-color: var(--text-faint);
+  white-space: pre-wrap;
+}
+
+.import-diff-arrow {
+  color: var(--accent);
+  text-align: center;
+}
+
+.import-diff-new {
+  color: var(--text);
+  white-space: pre-wrap;
+}
+
+@media (max-width: 720px) {
+  .import-diff-row { grid-template-columns: 1fr; }
+  .import-diff-arrow { display: none; }
 }
 
 .detail-field {

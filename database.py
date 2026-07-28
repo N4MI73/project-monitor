@@ -62,6 +62,17 @@ CREATE TABLE IF NOT EXISTS knowledge_sources (
     purpose             TEXT
 );
 
+CREATE TABLE IF NOT EXISTS import_snapshots (
+    project_id          INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+    snapshot_time        TEXT NOT NULL,
+    changed_fields        TEXT NOT NULL,
+    prior_status          TEXT,
+    prior_priority        TEXT,
+    prior_next_action     TEXT,
+    prior_blockers        TEXT,
+    prior_notes           TEXT
+);
+
 CREATE INDEX IF NOT EXISTS idx_projects_status ON projects(status);
 CREATE INDEX IF NOT EXISTS idx_projects_priority ON projects(priority);
 CREATE INDEX IF NOT EXISTS idx_relationships_a ON project_relationships(project_a_id);

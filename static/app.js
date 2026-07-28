@@ -8,6 +8,7 @@ let projects = [];
 let currentFilter = "all";
 let sortField = "updated_at";
 let sortAsc = false;
+let lastImportText = "";
 
 const slug = (s) => (s || "").toLowerCase().replace(/\s+/g, "-");
 
@@ -274,6 +275,20 @@ function renderDetail(p) {
 
     <div class="detail-export-row">
       <button class="btn-ghost" id="detail-export-btn">Export This Project</button>
+      <button class="btn-ghost" id="detail-import-btn">Import Update</button>
+      <button class="btn-ghost" id="detail-undo-btn" hidden>Undo Last Import</button>
+    </div>
+
+    <div class="import-panel" id="import-panel" hidden>
+      <label class="import-panel-label">Upload a Project Monitor Update file</label>
+      <input type="file" id="import-file-input" accept=".md,.txt">
+      <label class="import-panel-label">...or paste it here</label>
+      <textarea id="import-paste-area" rows="6" placeholder="Paste a Project Monitor Update block..."></textarea>
+      <div class="import-panel-actions">
+        <button class="btn-primary" id="import-preview-btn">Preview Import</button>
+        <button class="btn-ghost" id="import-cancel-btn">Cancel</button>
+      </div>
+      <div class="import-preview" id="import-preview" hidden></div>
     </div>
 
     <div class="detail-row">
@@ -431,6 +446,13 @@ function wireDetailEvents(p) {
   document.getElementById("delete-project-btn").addEventListener("click", () => deleteProject(p.id));
 
   document.getElementById("detail-export-btn").addEventListener("click", () => exportProjectMarkdown(p));
+
+  document.getElementById("detail-import-btn").addEventListener("click", () => toggleImportPanel(true));
+  document.getElementById("import-cancel-btn").addEventListener("click", () => toggleImportPanel(false));
+  document.getElementById("import-preview-btn").addEventListener("click", () => previewImport(p.id));
+  document.getElementById("detail-undo-btn").addEventListener("click", () => undoLastImport(p.id));
+
+  refreshUndoButtonState(p.id);
 }
 
 // ---------------------------------------------------------------------
@@ -466,6 +488,136 @@ async function exportProjectMarkdown(p) {
   a.download = `project-monitor-${slug(p.name)}-${date}.md`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+// ---------------------------------------------------------------------
+// Import Update
+// ---------------------------------------------------------------------
+
+function toggleImportPanel(show) {
+  document.getElementById("import-panel").hidden = !show;
+  if (!show) {
+    document.getElementById("import-preview").hidden = true;
+    document.getElementById("import-preview").innerHTML = "";
+    document.getElementById("import-file-input").value = "";
+    document.getElementById("import-paste-area").value = "";
+    lastImportText = "";
+  }
+}
+
+async function getImportText() {
+  const fileInput = document.getElementById("import-file-input");
+  const pasteArea = document.getElementById("import-paste-area");
+  // A chosen file takes priority over the paste box — if someone fills
+  // both by mistake, the file (the more deliberate action) wins.
+  if (fileInput.files && fileInput.files[0]) {
+    return (await fileInput.files[0].text()).trim();
+  }
+  return pasteArea.value.trim();
+}
+
+const FIELD_LABELS = {
+  status: "Status", priority: "Priority", next_action: "Next Action",
+  blockers: "Blockers", notes: "Notes",
+};
+
+async function previewImport(projectId) {
+  const text = await getImportText();
+  if (!text) {
+    alert("Choose a file or paste an update block first.");
+    return;
+  }
+  lastImportText = text;
+
+  const res = await fetch(`/api/projects/${projectId}/import/preview`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    alert(data.detail || "Preview failed.");
+    return;
+  }
+  renderImportPreview(projectId, data);
+}
+
+function renderImportPreview(projectId, data) {
+  const el = document.getElementById("import-preview");
+  el.hidden = false;
+
+  if (data.changes.length === 0) {
+    el.innerHTML = `<p class="import-empty">No differences found — nothing to import.</p>`;
+    return;
+  }
+
+  const staleWarning = data.stale
+    ? `<p class="import-warning">This update's "Based on" timestamp is older than — or missing
+       relative to — this project's current Last Updated. Something may have changed here since
+       this update was written. Review carefully before confirming.</p>`
+    : "";
+
+  const rows = data.changes.map(c => `
+    <div class="import-diff-row">
+      <div class="import-diff-field">${FIELD_LABELS[c.field] || c.field}</div>
+      <div class="import-diff-old">${escapeHtml(c.old || "—")}</div>
+      <div class="import-diff-arrow">&rarr;</div>
+      <div class="import-diff-new">${escapeHtml(c.new)}</div>
+    </div>
+  `).join("");
+
+  el.innerHTML = `
+    ${staleWarning}
+    <div class="import-diff-list">${rows}</div>
+    <div class="import-panel-actions">
+      <button class="btn-primary" id="import-confirm-btn">Confirm Import</button>
+      <button class="btn-ghost" id="import-preview-cancel-btn">Cancel</button>
+    </div>
+  `;
+
+  document.getElementById("import-confirm-btn").addEventListener("click", () => confirmImport(projectId));
+  document.getElementById("import-preview-cancel-btn").addEventListener("click", () => toggleImportPanel(false));
+}
+
+async function confirmImport(projectId) {
+  const res = await fetch(`/api/projects/${projectId}/import/confirm`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: lastImportText }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    alert(data.detail || "Import failed.");
+    return;
+  }
+  toggleImportPanel(false);
+  const idx = projects.findIndex(p => p.id === projectId);
+  if (idx !== -1) projects[idx] = data;
+  renderTable();
+  renderNextActions();
+  openDetail(projectId);
+}
+
+async function undoLastImport(projectId) {
+  if (!confirm("Undo the last import for this project? This restores the fields it changed to their prior values.")) return;
+  const res = await fetch(`/api/projects/${projectId}/import/undo`, { method: "POST" });
+  const data = await res.json();
+  if (!res.ok) {
+    alert(data.detail || "Undo failed.");
+    return;
+  }
+  const idx = projects.findIndex(p => p.id === projectId);
+  if (idx !== -1) projects[idx] = data;
+  renderTable();
+  renderNextActions();
+  openDetail(projectId);
+}
+
+async function refreshUndoButtonState(projectId) {
+  const res = await fetch(`/api/projects/${projectId}/import/snapshot`);
+  const data = await res.json();
+  const btn = document.getElementById("detail-undo-btn");
+  if (btn) btn.hidden = !data.exists;
 }
 
 // ---------------------------------------------------------------------

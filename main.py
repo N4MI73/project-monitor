@@ -15,7 +15,7 @@ from pathlib import Path
 
 from database import init_db
 from seed_data import seed_if_empty
-from routers import projects, export
+from routers import projects, export, import_update
 
 APP_VERSION = "1.0.0-phase1"
 
@@ -47,6 +47,7 @@ def version():
 
 app.include_router(projects.router)
 app.include_router(export.router)
+app.include_router(import_update.router)
 
 # Static files (HTML/CSS/JS) mounted last so it doesn't shadow /api routes.
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
