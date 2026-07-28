@@ -23,11 +23,11 @@ async function loadProjects() {
   renderNextActions();
 }
 
-async function loadVersion() {
+async function loadLastUpdated() {
   try {
-    const res = await fetch("/api/version");
+    const res = await fetch("/api/last-updated");
     const data = await res.json();
-    document.getElementById("version-tag").textContent = `v${data.version}`;
+    document.getElementById("version-tag").textContent = `Updated ${fmtDateOnly(data.last_updated)}`;
   } catch (e) { /* non-critical */ }
 }
 
@@ -46,15 +46,23 @@ function needsAttention(project) {
 }
 
 function applyFilter(list) {
+  // Archived projects are hidden from every other filter — this is the
+  // whole point of archiving. The "archived" filter is the one place
+  // they're visible, so they can be found and un-archived later.
+  if (currentFilter === "archived") {
+    return list.filter(p => p.status === "Archived");
+  }
+
+  const visible = list.filter(p => p.status !== "Archived");
   switch (currentFilter) {
     case "focus":
-      return list.filter(p => p.priority === "Focus Now" || p.priority === "High");
+      return visible.filter(p => p.priority === "Focus Now" || p.priority === "High");
     case "operational":
-      return list.filter(p => p.status === "Operational" || p.status === "Functional");
+      return visible.filter(p => p.status === "Operational" || p.status === "Functional");
     case "needs-attention":
-      return list.filter(needsAttention);
+      return visible.filter(needsAttention);
     default:
-      return list;
+      return visible;
   }
 }
 
@@ -79,6 +87,17 @@ function fmtDate(iso) {
   if (!iso) return "—";
   const d = new Date(iso);
   return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+}
+
+// For bare "YYYY-MM-DD" strings (no time/offset, like LAST_UPDATED).
+// new Date("2026-07-28") parses as UTC midnight, which can display as
+// the *previous* day once converted to a timezone behind UTC (e.g.
+// Eastern) — constructing from parts instead keeps it in local time
+// and avoids that off-by-one.
+function fmtDateOnly(dateStr) {
+  if (!dateStr) return "—";
+  const [y, m, d] = dateStr.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
 function renderTable() {
@@ -159,7 +178,7 @@ function renderNextActions() {
   const empty = document.getElementById("next-actions-empty");
 
   const withActions = projects
-    .filter(p => p.next_action && p.next_action.trim())
+    .filter(p => p.status !== "Archived" && p.next_action && p.next_action.trim())
     .sort((a, b) => (PRIORITY_ORDER[a.priority] ?? 9) - (PRIORITY_ORDER[b.priority] ?? 9));
 
   list.innerHTML = "";
@@ -658,5 +677,5 @@ document.getElementById("detail-overlay").addEventListener("click", (e) => {
 document.getElementById("export-btn").addEventListener("click", exportMarkdown);
 document.getElementById("new-project-btn").addEventListener("click", createProject);
 
-loadVersion();
+loadLastUpdated();
 loadProjects();

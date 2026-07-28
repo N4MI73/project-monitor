@@ -17,9 +17,12 @@ from database import init_db
 from seed_data import seed_if_empty
 from routers import projects, export, import_update
 
-APP_VERSION = "1.0.0-phase1"
+# Bumped by hand whenever a meaningful change ships — same manual habit
+# as version-bumping before, just shown to Dan as a date instead of a
+# semantic version number.
+LAST_UPDATED = "2026-07-28"
 
-app = FastAPI(title="Project Monitor", version=APP_VERSION)
+app = FastAPI(title="Project Monitor", version=LAST_UPDATED)
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -40,9 +43,9 @@ def healthz():
     return {"status": "ok"}
 
 
-@app.get("/api/version")
-def version():
-    return {"version": APP_VERSION}
+@app.get("/api/last-updated")
+def last_updated():
+    return {"last_updated": LAST_UPDATED}
 
 
 app.include_router(projects.router)
