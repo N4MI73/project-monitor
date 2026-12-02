@@ -61,9 +61,15 @@ this endpoint, and its status shows as a pill on Personal Portal.
 Portainer manages where that volume actually lives on the NAS — you don't need to hardcode a
 `/volume2/docker/...` path, and the database survives image rebuilds and redeploys.
 
-**Back it up:** no NAS backup job reaches the named volume, so the app provides its own copy.
-Click **Backup Database** in the header (or open `/api/backup/db`) to download
-`project-monitor-backup-<date>-<time>.db`, and save it with the rest of your regular backups.
+**Back it up:** the shared offsite backup (Blog, NAS & Assets project) reads
+`project_monitor.db` directly from the `project-monitor_project_monitor_data` volume with SQLite's
+online `.backup`, so it works even when the container is down, and sends it to Dropbox, encrypted.
+That job picks up any SQLite file in the volume: don't change the database's filename or its
+location (`/app/data`) without telling that project.
+
+For a manual copy, click **Backup Database** in the header (or open `/api/backup/db`) to download
+`project-monitor-backup-<date>-<time>.db`. Its temporary copy is written to the container's `/tmp`,
+never to the volume.
 The copy is made with SQLite's online backup API, so it is consistent even if a write lands at the
 same moment, and it must pass `PRAGMA integrity_check` before it is sent. The response's
 `X-Project-Count` header gives the number of projects in the copy.
