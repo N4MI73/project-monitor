@@ -59,22 +59,54 @@ def parse_update_block(text: str) -> dict:
     match any known label (a '**Project Monitor Update**' header, blank
     lines, stray commentary) are silently ignored rather than raising an
     error — this is meant to survive minor formatting drift, not to be a
-    strict grammar."""
+    strict grammar.
+
+    Wrapped values (added 2026-12-02): a long Next Action or Notes often
+    arrives hard-wrapped onto several lines. A non-bullet, non-blank line
+    that directly follows a labeled field is treated as a continuation of
+    that field and joined with a single space. A blank line, a new bullet,
+    or a code fence ends the field, so commentary after the block (which
+    is normally separated by a blank line) is still ignored. Before this
+    change, continuation lines were silently dropped and the stored value
+    was cut off mid-sentence with no warning."""
     result = {}
+    current_field = None
     for raw_line in text.splitlines():
-        line = raw_line.strip()
-        line = re.sub(r"^[-*]\s*", "", line)
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("```"):
+            current_field = None
+            continue
+        is_bullet = bool(re.match(r"^[-*]\s+", stripped))
+        line = re.sub(r"^[-*]\s*", "", stripped)
         line = re.sub(r"^\*\*|\*\*$", "", line).strip()
         if not line:
+            current_field = None
             continue
+
+        matched = False
         for field, pattern in LABEL_PATTERNS:
             m = pattern.match(line)
             if m:
-                value = m.group(1).strip()
-                if value:
-                    result[field] = value
+                # "**Project:** X" puts the closing bold marker after the
+                # colon; strip it so the value isn't stored as "** X".
+                result[field] = re.sub(r"^\*\*\s*", "", m.group(1).strip())
+                current_field = field
+                matched = True
                 break
-    return result
+        if matched:
+            continue
+
+        if current_field and not is_bullet:
+            joined = f"{result[current_field]} {line}".strip()
+            result[current_field] = joined
+        else:
+            # Unknown bullet or stray text outside a field: ignore it and
+            # stop any continuation, rather than guessing where it belongs.
+            current_field = None
+
+    # Labels present with no value at all are treated as absent, same as
+    # before (e.g. a bare "Blockers:" line doesn't clear the field).
+    return {k: v for k, v in result.items() if v}
 
 
 def _diff(parsed: dict, current_row) -> list:

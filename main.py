@@ -15,12 +15,12 @@ from pathlib import Path
 
 from database import init_db
 from seed_data import seed_if_empty
-from routers import projects, export, import_update
+from routers import projects, export, import_update, backup
 
 # Bumped by hand whenever a meaningful change ships — same manual habit
 # as version-bumping before, just shown to Dan as a date instead of a
 # semantic version number.
-LAST_UPDATED = "2026-07-28"
+LAST_UPDATED = "2026-12-02"
 
 app = FastAPI(title="Project Monitor", version=LAST_UPDATED)
 
@@ -51,6 +51,7 @@ def last_updated():
 app.include_router(projects.router)
 app.include_router(export.router)
 app.include_router(import_update.router)
+app.include_router(backup.router)
 
 # Static files (HTML/CSS/JS) mounted last so it doesn't shadow /api routes.
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")

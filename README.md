@@ -53,16 +53,24 @@ Same update loop as the rest of the self-hosted stack — no local Docker instal
    redeploy"**. No local build step required.
 
 **Health check:** `http://192.168.6.29:8077/healthz` → `{"status": "ok"}`, for Uptime Kuma /
-Portainer to distinguish "container down" from any future data-layer issue.
+Portainer to distinguish "container down" from any future data-layer issue. Uptime Kuma monitors
+this endpoint, and its status shows as a pill on Personal Portal.
 
 **Persistence:** Project Monitor's entire purpose is the data in `project_monitor.db`, so
 `docker-compose.yml` mounts a named Docker volume (`project_monitor_data`) at `/app/data`.
 Portainer manages where that volume actually lives on the NAS — you don't need to hardcode a
 `/volume2/docker/...` path, and the database survives image rebuilds and redeploys.
 
-**Back it up:** add the `project_monitor_data` volume (or its underlying host path — check via
-`docker volume inspect project_monitor_data` from a Portainer console) to whatever NAS backup job
-already covers the other Docker volumes.
+**Back it up:** no NAS backup job reaches the named volume, so the app provides its own copy.
+Click **Backup Database** in the header (or open `/api/backup/db`) to download
+`project-monitor-backup-<date>-<time>.db`, and save it with the rest of your regular backups.
+The copy is made with SQLite's online backup API, so it is consistent even if a write lands at the
+same moment, and it must pass `PRAGMA integrity_check` before it is sent. The response's
+`X-Project-Count` header gives the number of projects in the copy.
+
+**Restore:** stop the container, replace `/app/data/project_monitor.db` in the
+`project_monitor_data` volume with the downloaded file (renamed to `project_monitor.db`), then
+start the container. A backup copy is a complete database: the app opens it with no conversion.
 
 ---
 
@@ -85,6 +93,7 @@ already covers the other Docker volumes.
 | `POST /api/projects/{id}/import/confirm` | Re-parse the same text, snapshot the fields about to change, apply the update |
 | `POST /api/projects/{id}/import/undo` | Restore the most recent import snapshot for a project, then delete it (one level deep) |
 | `GET /api/projects/{id}/import/snapshot` | Whether an undo-able snapshot currently exists for a project — powers the Undo button's visibility |
+| `GET /api/backup/db` | Download a consistent, integrity-checked copy of the SQLite database (read-only) |
 | `GET /api/last-updated` | Returns the hand-maintained `LAST_UPDATED` date shown in the header |
 | `GET /healthz` | Health check |
 
@@ -116,6 +125,8 @@ two-sources-of-truth problem this app exists to prevent. Deliberately narrow:
   a contributing project already produces on request (see `PROJECT_INSTRUCTIONS.md` pattern),
   parsed leniently by `routers/import_update.py::parse_update_block()` — tolerant of minor
   formatting drift (bullet markers, bold markers, extra whitespace), not a strict grammar.
+  A value wrapped onto several lines is kept whole: a non-bullet line that directly follows a
+  field continues that field, and a blank line, a new bullet or a code fence ends it.
 - **File or paste, same code path.** The frontend normalizes an uploaded `.md`/`.txt` file to
   plain text client-side (`File.text()`) before it ever reaches the backend, so there's exactly
   one server-side code path regardless of input method.
@@ -187,6 +198,9 @@ import_snapshots
 ---
 
 ## Current seeded inventory
+
+This is only the first-run seed (`seed_data.py`), used when the `projects` table is empty. The
+live inventory is maintained in the app itself.
 
 Personal Portal, ManualShelf, Ham Shack Automation, Propagation Dashboard, HamShackFeed Pro,
 N4MI Desktop Instrument Series, ARCCC Field Day Organizer, Blog & NAS Assets, Shack Asset

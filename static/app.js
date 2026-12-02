@@ -509,6 +509,13 @@ async function exportProjectMarkdown(p) {
   URL.revokeObjectURL(url);
 }
 
+// Database backup (PMN-002): the browser follows the endpoint's own
+// Content-Disposition filename, so a plain navigation is enough — no
+// need to pull a binary file through fetch() and a Blob.
+function backupDatabase() {
+  window.location.href = "/api/backup/db";
+}
+
 // ---------------------------------------------------------------------
 // Import Update
 // ---------------------------------------------------------------------
@@ -675,6 +682,7 @@ document.getElementById("detail-overlay").addEventListener("click", (e) => {
   if (e.target.id === "detail-overlay") closeDetail();
 });
 document.getElementById("export-btn").addEventListener("click", exportMarkdown);
+document.getElementById("backup-btn").addEventListener("click", backupDatabase);
 document.getElementById("new-project-btn").addEventListener("click", createProject);
 
 loadLastUpdated();
